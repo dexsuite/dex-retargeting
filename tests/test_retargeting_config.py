@@ -5,6 +5,7 @@ import yaml
 
 from dex_retargeting.retargeting_config import RetargetingConfig
 from dex_retargeting.seq_retarget import SeqRetargeting
+from dex_retargeting.yourdfpy import DUMMY_JOINT_NAMES
 
 VECTOR_CONFIG_DICT = {
     "allegro_right": "teleop/allegro_hand_right.yml",
@@ -123,3 +124,34 @@ class TestRetargetingConfig:
         dummy_joint_names = robot.dof_joint_names[:6]
         for i in range(6):
             assert "dummy" in dummy_joint_names[i]
+
+    @pytest.mark.parametrize("config_path", POSITION_CONFIG_DICT.values())
+    @pytest.mark.parametrize(
+        "dummy_options", [(True, True), (True, False), (False, True), (False, False)]
+    )
+    def test_reusing_config_with_explicit_joint_names(self, config_path, dummy_options):
+        config = RetargetingConfig.load_from_file(
+            self.config_dir / config_path, {"add_dummy_free_joint": False}
+        )
+        base = config.build()
+        joint_names = list(base.optimizer.target_joint_names)
+        config.target_joint_names = joint_names.copy()
+        retargetings = []
+
+        for add_dummy_free_joint in dummy_options:
+            config.add_dummy_free_joint = add_dummy_free_joint
+            retargetings.append(config.build())
+
+        assert config.target_joint_names == joint_names
+        for add_dummy_free_joint, retargeting in zip(dummy_options, retargetings):
+            expected_names = (
+                DUMMY_JOINT_NAMES + joint_names if add_dummy_free_joint else joint_names
+            )
+            optimizer = retargeting.optimizer
+            assert optimizer.target_joint_names == expected_names
+            assert optimizer.opt_dof == len(expected_names)
+            assert optimizer.robot.dof == base.optimizer.robot.dof + (
+                6 if add_dummy_free_joint else 0
+            )
+            assert retargeting.joint_limits.shape == (len(expected_names), 2)
+            assert retargeting.last_qpos.shape == (len(expected_names),)

@@ -187,13 +187,11 @@ class RetargetingConfig:
         robot = RobotWrapper(temp_path)
 
         # Add 6D dummy joint to target joint names so that it will also be optimized
-        if self.add_dummy_free_joint and self.target_joint_names is not None:
-            self.target_joint_names = DUMMY_JOINT_NAMES + self.target_joint_names
-        joint_names = (
-            self.target_joint_names
-            if self.target_joint_names is not None
-            else robot.dof_joint_names
-        )
+        joint_names = self.target_joint_names
+        if self.add_dummy_free_joint and joint_names is not None:
+            joint_names = DUMMY_JOINT_NAMES + joint_names
+        if joint_names is None:
+            joint_names = robot.dof_joint_names
 
         if self.type == "position":
             optimizer = PositionOptimizer(
